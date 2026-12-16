@@ -1,0 +1,13 @@
+{
+  "name": "greyhaven-crm",
+  "private": true,
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev:server": "npm -w server run dev",
+    "dev:web": "npm -w web run dev",
+    "migrate": "npm -w server run migrate",
+    "test": "npm -w server test",
+    "typecheck": "npm -w server run typecheck && npm -w web run typecheck",
+    "build": "npm -w server run build && npm -w web run build"
+  }
+}
