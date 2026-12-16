@@ -177,7 +177,7 @@ export function registerAccountRoutes(app: FastifyInstance, db: Db) {
     parse(uuid, req.params.id);
     const account = await getAccount(db, actor.workspaceId, req.params.id);
     if (!account) throw notFound('Account');
-    const [evidence, contacts, notes, tasks] = await Promise.all([
+    const [evidence, contacts, notes, tasks, opportunities] = await Promise.all([
       db.query(`SELECT e.id, e.field, e.claim, e.source_url AS "sourceUrl", e.source_file AS "sourceFile",
                   e.research_date AS "researchDate", e.verification, e.original_value AS "originalValue",
                   e.created_at AS "createdAt", u.display_name AS "createdByName"
@@ -199,11 +199,16 @@ export function registerAccountRoutes(app: FastifyInstance, db: Db) {
                 FROM tasks t JOIN users o ON o.id = t.owner_user_id LEFT JOIN users cb ON cb.id = t.completed_by
                WHERE t.workspace_id = $1 AND t.account_id = $2 ORDER BY (t.status = 'open') DESC, t.due_at`,
                [actor.workspaceId, account.id]),
+      db.query(`SELECT o.id, o.name, o.stage, o.expected_arr_minor AS "expectedArrMinor", o.currency, o.value_basis AS "valueBasis",
+                  u.display_name AS "ownerName", o.target_decision_date::text AS "targetDecisionDate"
+                FROM opportunities o LEFT JOIN users u ON u.id = o.owner_user_id
+               WHERE o.workspace_id = $1 AND o.account_id = $2 AND o.archived_at IS NULL ORDER BY o.created_at DESC`,
+               [actor.workspaceId, account.id]),
     ]);
     const duplicates = await findDuplicateCandidates(
       db, actor.workspaceId, account.domains as string[], normalizeName(account.displayName as string), account.id,
     );
-    return { account, evidence: evidence.rows, contacts: contacts.rows, notes: notes.rows, tasks: tasks.rows, duplicateCandidates: duplicates };
+    return { account, evidence: evidence.rows, contacts: contacts.rows, notes: notes.rows, tasks: tasks.rows, opportunities: opportunities.rows, duplicateCandidates: duplicates };
   });
 
   /** Preview duplicates before creating, so the UI can warn without blocking. */

@@ -36,3 +36,22 @@ dl { display:grid; grid-template-columns: 140px 1fr; gap:6px 10px; margin:0; } d
 .signin { max-width:420px; margin:12vh auto; background:#fff; padding:28px; border:1px solid var(--line); border-radius:10px; display:flex; flex-direction:column; gap:14px; }
 .dev-login { display:flex; flex-direction:column; gap:8px; border-top:1px dashed var(--line); padding-top:12px; }
 .pad { padding:20px; }
+
+/* Milestone 2: pipeline, opportunity record, reports */
+.toggle { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.toggle button { border:none; border-radius:0; } .toggle button.on { background:var(--accent); color:#fff; }
+.board { display:grid; grid-template-columns: repeat(6, minmax(190px, 1fr)); gap:10px; overflow-x:auto; align-items:start; }
+.board .col { background:#eef0f3; border-radius:8px; padding:8px; min-height:200px; display:flex; flex-direction:column; gap:8px; }
+.board .col.droppable { outline:2px dashed #c4cad4; }
+.board .col header { padding:2px 2px 6px; border-bottom:1px solid #dde1e7; }
+.opp-card { background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px; display:flex; flex-direction:column; gap:3px; cursor:grab; }
+.opp-card a { text-decoration:none; } .opp-card select.move { margin-top:4px; padding:2px 4px; }
+.blocked ul { margin:6px 0; }
+.stepper { list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:0; }
+.stepper button { border-radius:999px; padding:4px 12px; } .stepper li.current button { background:var(--accent); color:#fff; border-color:var(--accent); }
+.stepper li.ready:not(.current) button { border-color:#9bd3ae; }
+dd.pre { white-space:pre-wrap; }
+.tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px; }
+.tile { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; } .tile .big { font-size:20px; font-weight:600; margin:4px 0; }
+.tile .help { color:var(--muted); margin-top:6px; border-top:1px dashed var(--line); padding-top:6px; }
+@media (max-width: 860px) { .board { grid-template-columns: repeat(6, 80vw); } }

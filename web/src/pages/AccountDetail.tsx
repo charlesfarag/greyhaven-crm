@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, fmtDate, STATUS_LABELS } from '../api';
 import { useSession, ws } from '../session';
 import { TaskRow } from './Today';
 import { FieldErrors } from './Accounts';
+import { Value } from './Pipeline';
+import { STAGE_LABELS, type Stage } from '@domain/pipeline';
 
 const EDITABLE = ['displayName', 'prospectingStatus', 'ownerUserId', 'workflowHypothesis', 'icpTags', 'fitFlags',
   'sizeGuideException', 'sizeNote', 'employeeCountMin', 'employeeCountMax', 'source', 'externalRef'] as const;
@@ -118,6 +120,7 @@ export function AccountDetail() {
               </dl>
             )}
           </section>
+          <Opportunities accountId={a.id} rows={d.opportunities} />
           <section><h2>Contacts</h2>
             <ul className="plain">{d.contacts.map((c: any) => <li key={c.id}>{c.fullName} <span className="muted">{c.title}</span> {c.suppressed && <span className="pill warn">Suppressed</span>}</li>)}</ul>
             <Link to={`/contacts?accountId=${a.id}`}>Add or view contacts</Link>
@@ -131,6 +134,43 @@ export function AccountDetail() {
         </div>
       </div>
     </div>
+  );
+}
+
+function Opportunities({ accountId, rows }: { accountId: string; rows: any[] }) {
+  const s = useSession();
+  const nav = useNavigate();
+  const [f, setF] = useState<{ name: string; workflow: string; next: string; due: string } | null>(null);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const canCreate = ['admin', 'sales_manager', 'sales_rep'].includes(s.role);
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr(null);
+    try {
+      const r = await api(ws(s, '/opportunities'), { method: 'POST', body: {
+        accountId, name: f!.name, workflow: f!.workflow || null,
+        nextStep: f!.next ? { title: f!.next, dueAt: new Date(f!.due).toISOString() } : undefined,
+      } });
+      nav(`/opportunities/${r.opportunity.id}`);
+    } catch (x) { setErr(x as ApiError); }
+  };
+  return (
+    <section><h2>Opportunities</h2>
+      <ul className="plain">{rows.map((o) => (
+        <li key={o.id}><Link to={`/opportunities/${o.id}`}>{o.name}</Link> <span className="pill">{STAGE_LABELS[o.stage as Stage]}</span> <span className="small"><Value o={o} /></span></li>
+      ))}</ul>
+      {canCreate && !f && <button onClick={() => setF({ name: '', workflow: '', next: '', due: toLocalInput(tomorrow9()) })}>New opportunity</button>}
+      {f && (
+        <form className="card" onSubmit={create}>
+          <p className="muted small">Create an opportunity after a real buyer conversation identifies a specific problem or workflow. Prospecting status stays on the account.</p>
+          <label>Name<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+          <label>Workflow hypothesis<textarea rows={2} required value={f.workflow} onChange={(e) => setF({ ...f, workflow: e.target.value })} /></label>
+          <div className="row"><label>Next step<input required value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></label>
+            <label>Due<input type="datetime-local" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} /></label></div>
+          {err && <FieldErrors err={err} />}
+          <div className="row"><button className="primary">Create in Discovery</button><button type="button" onClick={() => setF(null)}>Cancel</button></div>
+        </form>
+      )}
+    </section>
   );
 }
 

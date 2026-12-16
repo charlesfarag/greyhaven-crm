@@ -8,6 +8,9 @@ import { Accounts } from './pages/Accounts';
 import { AccountDetail } from './pages/AccountDetail';
 import { Contacts } from './pages/Contacts';
 import { Settings } from './pages/Settings';
+import { Pipeline } from './pages/Pipeline';
+import { OpportunityDetail } from './pages/OpportunityDetail';
+import { Reports } from './pages/Reports';
 import './styles.css';
 
 function SignIn() {
@@ -69,6 +72,8 @@ function App() {
             <NavLink to="/" end>Today</NavLink>
             <NavLink to="/accounts">Accounts</NavLink>
             <NavLink to="/contacts">Contacts</NavLink>
+            <NavLink to="/pipeline">Pipeline</NavLink>
+            <NavLink to="/reports">Reports</NavLink>
             <NavLink to="/settings">Settings</NavLink>
           </nav>
           <span className="muted">{s.user.displayName} · {ROLE_LABELS[s.role]}</span>
@@ -80,6 +85,9 @@ function App() {
             <Route path="/accounts" element={<Accounts />} />
             <Route path="/accounts/:id" element={<AccountDetail />} />
             <Route path="/contacts" element={<Contacts />} />
+            <Route path="/pipeline" element={<Pipeline />} />
+            <Route path="/opportunities/:id" element={<OpportunityDetail />} />
+            <Route path="/reports" element={<Reports />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </main>

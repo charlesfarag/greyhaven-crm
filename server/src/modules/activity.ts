@@ -13,15 +13,17 @@ const taskInput = z.object({
   dueAt: z.iso.datetime({ offset: true }),
   ownerUserId: uuid.optional(),
   contactId: uuid.nullable().optional(),
+  opportunityId: uuid.nullable().optional(),
 });
 
 const SELECT_TASK = `
   SELECT t.id, t.account_id AS "accountId", a.display_name AS "accountName", t.contact_id AS "contactId",
+    t.opportunity_id AS "opportunityId", op.name AS "opportunityName",
     t.title, t.due_at AS "dueAt", t.status, t.owner_user_id AS "ownerUserId", o.display_name AS "ownerName",
     t.completed_at AS "completedAt", t.completed_by AS "completedBy", cb.display_name AS "completedByName",
     t.created_by AS "createdBy", t.version, t.created_at AS "createdAt", t.updated_at AS "updatedAt"
   FROM tasks t JOIN accounts a ON a.id = t.account_id JOIN users o ON o.id = t.owner_user_id
-  LEFT JOIN users cb ON cb.id = t.completed_by`;
+  LEFT JOIN users cb ON cb.id = t.completed_by LEFT JOIN opportunities op ON op.id = t.opportunity_id`;
 
 async function getTask(q: Queryable, ws: string, id: string, lock = false) {
   const r = await q.query(`${SELECT_TASK} WHERE t.workspace_id = $1 AND t.id = $2${lock ? ' FOR UPDATE OF t' : ''}`, [ws, id]);
@@ -42,6 +44,15 @@ async function assertContactOnAccount(q: Queryable, actor: Actor, accountId: str
   if (!r.rowCount) throw badRequest('That contact is not linked to this account');
 }
 
+async function assertOpportunityOnAccount(q: Queryable, actor: Actor, accountId: string, opportunityId: string | null | undefined) {
+  if (!opportunityId) return;
+  const r = await q.query(
+    `SELECT 1 FROM opportunities WHERE workspace_id = $1 AND account_id = $2 AND id = $3 AND archived_at IS NULL`,
+    [actor.workspaceId, accountId, opportunityId],
+  );
+  if (!r.rowCount) throw badRequest('That opportunity is not on this account');
+}
+
 async function insertTask(q: Queryable, actor: Actor, accountId: string, t: z.infer<typeof taskInput>) {
   const owner = t.ownerUserId ?? actor.userId;
   if (!can.createTask(actor, owner)) {
@@ -49,10 +60,11 @@ async function insertTask(q: Queryable, actor: Actor, accountId: string, t: z.in
   }
   await assertMemberUser(q, actor.workspaceId, owner);
   await assertContactOnAccount(q, actor, accountId, t.contactId);
+  await assertOpportunityOnAccount(q, actor, accountId, t.opportunityId);
   const r = await q.query<{ id: string }>(
-    `INSERT INTO tasks (workspace_id, account_id, contact_id, title, due_at, owner_user_id, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [actor.workspaceId, accountId, t.contactId ?? null, t.title, t.dueAt, owner, actor.userId],
+    `INSERT INTO tasks (workspace_id, account_id, contact_id, opportunity_id, title, due_at, owner_user_id, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [actor.workspaceId, accountId, t.contactId ?? null, t.opportunityId ?? null, t.title, t.dueAt, owner, actor.userId],
   );
   const task = await getTask(q, actor.workspaceId, r.rows[0]!.id);
   await recordAudit(q, actor, { entityType: 'task', entityId: task!.id, action: 'create', after: task });
@@ -72,6 +84,7 @@ export function registerActivityRoutes(app: FastifyInstance, db: Db) {
     const body = parse(z.object({
       note: z.string().trim().min(1, 'Write a short note').max(20000),
       contactId: uuid.nullable().optional(),
+      opportunityId: uuid.nullable().optional(),
       sourceMessageRef: z.string().trim().max(2000).nullable().optional(),
       nextStep: taskInput.optional(),
     }), req.body);
@@ -79,15 +92,20 @@ export function registerActivityRoutes(app: FastifyInstance, db: Db) {
     return withTx(db, async (tx) => {
       await lockAccount(tx, actor, accountId);
       await assertContactOnAccount(tx, actor, accountId, body.contactId);
+      await assertOpportunityOnAccount(tx, actor, accountId, body.opportunityId);
       const n = await tx.query(
-        `INSERT INTO notes (workspace_id, account_id, contact_id, body, source_message_ref, author_user_id)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         RETURNING id, body, contact_id AS "contactId", source_message_ref AS "sourceMessageRef", author_user_id AS "authorUserId", created_at AS "createdAt"`,
-        [actor.workspaceId, accountId, body.contactId ?? null, body.note, body.sourceMessageRef ?? null, actor.userId],
+        `INSERT INTO notes (workspace_id, account_id, contact_id, opportunity_id, body, source_message_ref, author_user_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         RETURNING id, body, contact_id AS "contactId", opportunity_id AS "opportunityId", source_message_ref AS "sourceMessageRef", author_user_id AS "authorUserId", created_at AS "createdAt"`,
+        [actor.workspaceId, accountId, body.contactId ?? null, body.opportunityId ?? null, body.note, body.sourceMessageRef ?? null, actor.userId],
       );
       await recordAudit(tx, actor, { entityType: 'note', entityId: n.rows[0].id, action: 'create', after: n.rows[0] });
       const task = body.nextStep
-        ? await insertTask(tx, actor, accountId, { ...body.nextStep, contactId: body.nextStep.contactId ?? body.contactId })
+        ? await insertTask(tx, actor, accountId, {
+          ...body.nextStep,
+          contactId: body.nextStep.contactId ?? body.contactId,
+          opportunityId: body.nextStep.opportunityId ?? body.opportunityId,
+        })
         : null;
       return reply.code(201).send({ note: n.rows[0], task });
     });
@@ -172,8 +190,27 @@ export function registerActivityRoutes(app: FastifyInstance, db: Db) {
         ORDER BY a.display_name LIMIT 100`,
       [actor.workspaceId, actor.userId],
     );
+    const oppsWithoutNextStep = await db.query(
+      `SELECT o.id, o.name, o.stage, o.account_id AS "accountId", a.display_name AS "accountName"
+         FROM opportunities o JOIN accounts a ON a.id = o.account_id
+        WHERE o.workspace_id = $1 AND o.owner_user_id = $2 AND o.archived_at IS NULL
+          AND o.stage NOT IN ('closed_won', 'closed_lost')
+          AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.opportunity_id = o.id AND t.status = 'open')
+        ORDER BY o.name LIMIT 100`,
+      [actor.workspaceId, actor.userId],
+    );
+    const reviewRequests = await db.query(
+      `SELECT o.id, o.name, o.stage, o.account_id AS "accountId", a.display_name AS "accountName", o.updated_at AS "updatedAt"
+         FROM opportunities o JOIN accounts a ON a.id = o.account_id
+        WHERE o.workspace_id = $1 AND o.solutions_engineer_user_id = $2 AND o.archived_at IS NULL
+          AND o.feasibility_status = 'requested' AND o.stage NOT IN ('closed_won', 'closed_lost')
+        ORDER BY o.updated_at LIMIT 100`,
+      [actor.workspaceId, actor.userId],
+    );
     return {
       timeZone: zone,
+      opportunitiesWithoutNextStep: oppsWithoutNextStep.rows,
+      technicalReviewRequests: reviewRequests.rows,
       overdue: rows.filter((t) => new Date(t.dueAt).getTime() < now),
       dueToday: rows.filter((t) => { const d = new Date(t.dueAt).getTime(); return d >= now && d < end; }),
       upcoming: rows.filter((t) => new Date(t.dueAt).getTime() >= end),
@@ -184,7 +221,7 @@ export function registerActivityRoutes(app: FastifyInstance, db: Db) {
   app.get<{ Params: { workspaceId: string; entityType: string; id: string } }>(`${ws}/history/:entityType/:id`, async (req) => {
     const actor = await requireMember(db, req, req.params.workspaceId);
     if (!can.readAudit(actor)) throw forbidden('Your role cannot view change history');
-    const type = parse(z.enum(['account', 'contact', 'task', 'note', 'membership']), req.params.entityType);
+    const type = parse(z.enum(['account', 'contact', 'task', 'note', 'membership', 'opportunity', 'pilot', 'revenue_line', 'product_line']), req.params.entityType);
     const r = await db.query(
       `SELECT e.id, e.action, e.before, e.after, e.reason, e.created_at AS "createdAt",
               e.actor_user_id AS "actorUserId", u.display_name AS "actorName"

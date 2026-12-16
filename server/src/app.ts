@@ -11,6 +11,9 @@ import { registerAccountRoutes } from './modules/accounts.js';
 import { registerContactRoutes } from './modules/contacts.js';
 import { registerActivityRoutes } from './modules/activity.js';
 import { registerMemberRoutes } from './modules/members.js';
+import { registerOpportunityRoutes } from './modules/opportunities.js';
+import { registerCommercialRoutes } from './modules/commercial.js';
+import { registerReportRoutes } from './modules/reports.js';
 import { parse } from './lib/validate.js';
 
 export async function buildApp(db: Db, config: Config): Promise<FastifyInstance> {
@@ -72,5 +75,8 @@ export async function buildApp(db: Db, config: Config): Promise<FastifyInstance>
   registerAccountRoutes(app, db);
   registerContactRoutes(app, db);
   registerActivityRoutes(app, db);
+  registerOpportunityRoutes(app, db);
+  registerCommercialRoutes(app, db);
+  registerReportRoutes(app, db);
   return app;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fmtDate, STATUS_LABELS, tz } from '../api';
 import { useSession, ws } from '../session';
+import { STAGE_LABELS, type Stage } from '@domain/pipeline';
 
 export function TaskRow({ t, onChange }: { t: any; onChange: () => void }) {
   const s = useSession();
@@ -15,6 +16,7 @@ export function TaskRow({ t, onChange }: { t: any; onChange: () => void }) {
       {t.status === 'open' ? <button onClick={complete} title="Mark complete">✓</button> : <span className="tick">✓</span>}
       <span>{t.title}</span>
       {t.accountName && <Link to={`/accounts/${t.accountId}`}>{t.accountName}</Link>}
+      {t.opportunityName && <Link to={`/opportunities/${t.opportunityId}`}>{t.opportunityName}</Link>}
       <span className="muted">{t.status === 'completed' ? `done by ${t.completedByName} · ${fmtDate(t.completedAt)}` : `${t.ownerName} · due ${fmtDate(t.dueAt)}`}</span>
       {err && <span className="error">{err}</span>}
     </li>
@@ -43,7 +45,19 @@ export function Today() {
           <li key={a.id}><Link to={`/accounts/${a.id}`}>{a.displayName}</Link> <span className="pill">{STATUS_LABELS[a.prospectingStatus]}</span></li>
         ))}</ul>
       </section>
-      <p className="muted small">Meetings and technical review requests arrive with later milestones.</p>
+      <section><h2>My deals with no next step <span className="count">{d.opportunitiesWithoutNextStep.length}</span></h2>
+        <ul className="plain">{d.opportunitiesWithoutNextStep.map((o: any) => (
+          <li key={o.id}><Link to={`/opportunities/${o.id}`}>{o.name}</Link> <span className="muted">{o.accountName}</span> <span className="pill">{STAGE_LABELS[o.stage as Stage]}</span></li>
+        ))}</ul>
+      </section>
+      {d.technicalReviewRequests.length > 0 && (
+        <section><h2>Technical review requests <span className="count">{d.technicalReviewRequests.length}</span></h2>
+          <ul className="plain">{d.technicalReviewRequests.map((o: any) => (
+            <li key={o.id}><Link to={`/opportunities/${o.id}`}>{o.name}</Link> <span className="muted">{o.accountName} · requested {fmtDate(o.updatedAt)}</span></li>
+          ))}</ul>
+        </section>
+      )}
+      <p className="muted small">Upcoming meetings arrive with the Fastmail calendar milestone.</p>
     </div>
   );
 }

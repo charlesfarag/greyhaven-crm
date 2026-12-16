@@ -41,7 +41,7 @@ export class Client {
     return c;
   }
 
-  req(method: 'GET' | 'POST' | 'PATCH', url: string, payload?: unknown): Promise<LightMyRequestResponse> {
+  req(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown): Promise<LightMyRequestResponse> {
     return this.app.inject({
       method, url, headers: { cookie: this.cookie, ...(payload !== undefined ? { 'content-type': 'application/json' } : {}) },
       ...(payload !== undefined ? { payload: payload as object } : {}),
@@ -50,6 +50,7 @@ export class Client {
   get(url: string) { return this.req('GET', url); }
   post(url: string, body: unknown = {}) { return this.req('POST', url, body); }
   patch(url: string, body: unknown) { return this.req('PATCH', url, body); }
+  del(url: string) { return this.req('DELETE', url, {}); }
 }
 
 export async function addMember(db: Db, workspaceId: string, c: Client, role: string) {
