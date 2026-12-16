@@ -1,5 +1,13 @@
 import pg from 'pg';
 
+// int8 (bigint) arrives as a string by default. Money is stored in integer minor units, capped well
+// below 2^53 by CHECK constraints, so convert to a number and refuse anything that would lose precision.
+pg.types.setTypeParser(20, (v: string) => {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n)) throw new Error(`int8 value ${v} exceeds the safe integer range`);
+  return n;
+});
+
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 export type Queryable = pg.Pool | pg.PoolClient;
